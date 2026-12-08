@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>LIQUIDITY EDGE – Trading Journal</title>
 <style>
 :root{--bg:#070b14;--card:#0e1524;--line:#1c2740;--tx:#e6edf7;--mut:#8493ad;--ac:#19d3c5;--g:#22c55e;--r:#ef4444}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;display:flex;min-height:100vh}
+*{box-sizing:border-box}:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;display:flex;min-height:100vh}
 nav{width:200px;background:#0a1020;border-right:1px solid var(--line);padding:16px 10px;position:sticky;top:0;height:100vh;flex-shrink:0}
 nav h1{font-size:15px;letter-spacing:2px;color:var(--ac);margin:0 8px 18px}
 nav button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--mut);padding:10px;border-radius:8px;cursor:pointer;font-size:14px}
@@ -45,9 +45,9 @@ const ARR=['liq','models','emo','mis'], MIN_SAMPLE=5;
 const SPEC={XAUUSD:100,XAGUSD:5000,USOIL:1000,BTCUSD:1,ETHUSD:1,US30:1,NAS100:1,SPX500:1}, CCY=['USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD'];
 
 /* ===== storage: trades in localStorage, screenshots in IndexedDB ===== */
-let trades=JSON.parse(localStorage.getItem('le_trades')||'[]');const save=()=>localStorage.setItem('le_trades',JSON.stringify(trades));
+let trades=[];try{trades=JSON.parse(localStorage.getItem('le_trades')||'[]')||[]}catch{}const save=()=>{try{localStorage.setItem('le_trades',JSON.stringify(trades))}catch{alert('Could not save: browser storage is unavailable or full.')}};
 const dbp=new Promise((ok,no)=>{const r=indexedDB.open('le',1);r.onupgradeneeded=()=>r.result.createObjectStore('img',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=no});
-const tx=async(m,f)=>{const d=await dbp;return new Promise((ok,no)=>{const q=f(d.transaction('img',m).objectStore('img'));q.onsuccess=()=>ok(q.result);q.onerror=no})};
+const tx=async(m,f)=>{try{const d=await dbp;return await new Promise((ok,no)=>{const q=f(d.transaction('img',m).objectStore('img'));q.onsuccess=()=>ok(q.result);q.onerror=no})}catch{return m=='readonly'?[]:null}};
 const IMG={all:()=>tx('readonly',s=>s.getAll()),put:o=>tx('readwrite',s=>s.put(o)),del:id=>tx('readwrite',s=>s.delete(id)),clear:()=>tx('readwrite',s=>s.clear())};
 
 /* ===== calculations (rules: open excluded, breakeven separate, missing != 0) ===== */
@@ -128,7 +128,7 @@ function formView(t){const k=st.edit;return`<h2>${k?'Edit':'Add'} Trade</h2><for
  ${fld('Take profit',inp('tp','number','step="any"'))}${fld('Exit price',inp('exit','number','step="any"'))}${fld('Risk amount ($)',inp('risk','number','step="any" min="0"'))}</div>
  <div class="row">${fld('P&L ($) – auto, or type your own',inp('pnl','number','step="any"'))}${fld('Commission (cost, +)',inp('comm','number','step="any"'))}${fld('Swap (cost, +)',inp('swap','number','step="any"'))}
  ${fld('Contract size (optional)',inp('cs','number','step="any"'))}${fld('Quote→USD rate (crosses only)',inp('qrate','number','step="any"'))}</div>
- <div class="chips" style="margin-bottom:6px">${yn('pnlnet','P&L I typed is already net of costs')} <button type="button" class="b s" id="rst">Reset P&L to auto</button></div><div id="pm" class="m" style="font-size:12px"></div><div id="calc" class="m" style="font-size:12px;margin-top:4px"></div></div>
+ <div class="chips" style="margin-bottom:6px">${yn('pnlnet','P&L I typed is already net of costs')} <button type="button" class="b s" id="rst">Reset P&L to auto</button></div><div id="pm" class="m" style="font-size:12px"></div><div id="calc" class="m" style="font-size:12px;margin-top:4px"></div><div id="rrl" class="m" style="font-size:12px;margin-top:4px"></div></div>
  <div class="card" style="margin-bottom:12px"><h3>B. Liquidity & higher timeframe</h3><label class="f">Liquidity identified</label>${chips('liq',LIQ)}<div class="row" style="margin-top:10px">
  ${['h_d:Daily','h_4:4H','h_1:1H','h_15:15M'].map(x=>fld(x.split(':')[1]+' bias',sel(x.split(':')[0],['Bullish','Bearish','Neutral']))).join('')}${fld('Zone',sel('zone',['Premium','Discount','Equilibrium']))}${fld('Moving toward',sel('ext',['External liquidity','Internal liquidity']))}
  ${fld('HTF liquidity target',inp('htft'))}${fld('HTF draw on liquidity',inp('draw'))}</div>${yn('aligned','Trade aligned with HTF direction')}</div>
@@ -140,20 +140,22 @@ function formView(t){const k=st.edit;return`<h2>${k?'Edit':'Add'} Trade</h2><for
  <div class="card" style="margin-bottom:12px"><h3>Psychology & discipline</h3><label class="f">Emotions before entry</label>${chips('emo',EMO)}<label class="f" style="margin-top:10px">Mistakes</label>${chips('mis',MIS)}
  <div class="chips" style="margin:10px 0">${yn('plan','Followed trading plan')}${yn('riskok','Risk within limits')}${yn('setupok','Entered per setup')}</div>
  <div class="row">${fld('What did I learn?','<textarea name="learn" rows="2"></textarea>')}${fld('Improve next time','<textarea name="improve" rows="2"></textarea>')}</div></div>
- <div class="card" style="margin-bottom:12px"><h3>Screenshots</h3><div class="row">${fld('Type',sel('_k',SHOTS))}${fld('Note',inp('_n'))}${fld('Image (multiple ok)','<input type="file" id="fi" accept="image/*" multiple>')}</div><button type="button" class="b s" id="addimg">Add screenshot(s)</button><div class="thumbs" id="th"></div></div>
+ <div class="card" style="margin-bottom:12px"><h3>Screenshots</h3><div class="row">${fld('Type',sel('_k',SHOTS))}${fld('Note',inp('_n'))}${fld('Image (multiple ok)','<input type="file" id="fi" accept="image/*" multiple>')}</div><button type="button" class="b s" id="addimg">Add screenshot(s)</button> <button type="button" class="b s" id="ai" hidden>Auto-read prices from screenshot</button><div id="aires" style="margin-top:8px"></div><div class="thumbs" id="th"></div></div>
  <button class="b">${k?'Save changes':'Save trade'}</button> <button type="button" class="b s" id="cancel">Cancel</button></form>`}
 let pend=[],manual=false;
 async function resize(file){const b=await createImageBitmap(file),sc=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*sc;c.height=b.height*sc;c.getContext('2d').drawImage(b,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82)}
+async function rblob(file){const b=await createImageBitmap(file),sc=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*sc;c.height=b.height*sc;c.getContext('2d').drawImage(b,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.85))}
 async function formInit(t){const f=$('#f');pend=[];manual=!!t.manual;
  [...f.elements].forEach(e=>{if(!e.name||e.name[0]=='_')return;const v=t[e.name];if(e.type=='checkbox')e.checked=Array.isArray(v)?v.includes(e.value):!!v;else if(v!=null)e.value=v});
  if(!t.id){f.date.value=new Date().toISOString().slice(0,10)}
  const auto=()=>{const g=n=>num(f[n].value);const r=calcPnl(f.sym.value,f.dir.value,g('lots'),g('entry'),g('exit'),g('cs'),g('qrate'));
-  $('#calc').textContent=r.err?r.err:'Auto P&L: '+money(r.pnl)+' gross, '+r.note;if(!manual&&!r.err)f.pnl.value=r.pnl;$('#pm').textContent=manual?'Manual P&L mode – auto-calculation paused.':''};
+  $('#calc').textContent=r.err?r.err:'Auto P&L: '+money(r.pnl)+' gross, '+r.note;if(!manual&&!r.err)f.pnl.value=r.pnl;$('#pm').textContent=manual?'Manual P&L mode – auto-calculation paused.':'';const rr=plRR({entry:f.entry.value,sl:f.sl.value,tp:f.tp.value}),kk=num(f.risk.value),pp=num(f.pnl.value);$('#rrl').textContent=(rr!=null?'Planned RR: 1:'+rr.toFixed(2):'Planned RR: enter entry, SL and TP')+(kk&&pp!=null?' · R multiple: '+(((f.pnlnet.checked?pp:pp-(num(f.comm.value)||0)-(num(f.swap.value)||0))/kk).toFixed(2))+'R':'')};
  f.oninput=e=>{if(e.target.name=='pnl'){manual=true}auto()};$('#rst').onclick=()=>{manual=false;auto()};auto();
  const th=async()=>{const old=t.id?(await IMG.all()).filter(i=>i.tid==t.id):[];$('#th').innerHTML=[...old,...pend].map(i=>`<figure><img src="${i.data}" onclick="img(this.src)"><br>${SHOTS[i.kind]}${i.note?': '+i.note:''}<br><a href="#" data-id="${i.id}" style="color:#fca5a5">remove</a></figure>`).join('');
   $('#th').querySelectorAll('a').forEach(a=>a.onclick=async e=>{e.preventDefault();const id=a.dataset.id;pend=pend.filter(p=>p.id!=id);await IMG.del(id);th()})};
  th();$('#addimg').onclick=async()=>{for(const file of $('#fi').files)pend.push({id:crypto.randomUUID(),kind:f._k.value||'review',note:f._n.value,data:await resize(file)});$('#fi').value='';th()};
  $('#cancel').onclick=()=>go('log');
+ (async()=>{try{const sm=window.claude?await window.claude.use('sample'):null,lim=sm?await sm.limits().catch(()=>null):null;if(!sm||!lim||!lim.images)return;const b=$('#ai'),r=$('#aires');b.hidden=false;b.onclick=async()=>{const fl=[...$('#fi').files].slice(0,lim.images.maxCount);if(!fl.length){r.textContent='Choose a chart or MT5 screenshot above first.';return}r.textContent='Reading screenshot…';try{const imgs=[];for(const x of fl)imgs.push(await rblob(x));const d=await sm.json('You are reading a trading chart or MT5 screenshot. Extract ONLY values that are clearly printed or labelled in the image: entry price, stop loss price, take profit price, exit price, direction, symbol and lot size. Use null for anything not clearly readable. Never estimate a price from candle positions. Reply with only a JSON object with keys entry, sl, tp, exit (numbers or null), direction (buy, sell or null), symbol (string or null), lots (number or null), confidence (high, medium or low) and notes (short string).',{images:imgs}),MAP={entry:'entry',sl:'sl',tp:'tp',exit:'exit',direction:'dir',symbol:'sym',lots:'lots'},ok=(k,v)=>k=='direction'?v=='buy'||v=='sell':k=='symbol'?typeof v=='string'&&v.length<20:typeof v=='number'&&isFinite(v)&&v>0,ks=Object.keys(MAP).filter(k=>ok(k,d[k]));r.textContent='';if(!ks.length){r.textContent='Nothing clearly readable. Type the prices manually.';return}const p=document.createElement('div');p.className='warn';p.textContent='Detected (confidence: '+d.confidence+') – check against your chart before applying: '+ks.map(k=>k+' '+d[k]).join(', ')+(d.notes?'. '+d.notes:'');const ap=document.createElement('button');ap.type='button';ap.className='b';ap.textContent='Apply to form';ap.onclick=()=>{ks.forEach(k=>f[MAP[k]].value=d[k]);f.dispatchEvent(new Event('input'));r.textContent='Applied. Review the values, then save.'};r.append(p,ap)}catch(e){r.textContent=e&&e.code=='not_granted'?'Permission to use Claude was declined.':'Could not read the screenshot. Enter prices manually.'}}}catch{}})();
  f.onsubmit=async e=>{e.preventDefault();const o={};[...f.elements].forEach(x=>{if(!x.name||x.name[0]=='_')return;if(x.type=='checkbox'){ARR.includes(x.name)?(o[x.name]??=[],x.checked&&o[x.name].push(x.value)):o[x.name]=x.checked}else o[x.name]=x.value});
   o.manual=manual;o.id=t.id||crypto.randomUUID();for(const p of pend)await IMG.put({...p,tid:o.id});
   if(t.id)trades=trades.map(x=>x.id==o.id?o:x);else trades.push(o);save();st.edit=null;go('log')}}
@@ -194,7 +196,7 @@ function dataView(){return`<h2>Data & Backup</h2><div class="card"><p class="m">
 function csv(){const h=['date','entry_time','exit_time','symbol','session','direction','lots','entry','sl','tp','exit','risk','net_pnl','r_multiple','result','setups','liquidity','target','mistakes'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
  dl('trades.csv',[h.join(','),...trades.map(t=>[t.date,t.et,t.xt,t.sym,SESS[t.sess],t.dir,t.lots,t.entry,t.sl,t.tp,t.exit,t.risk,net(t),rMul(t),res(t),(t.models||[]).join('|'),(t.liq||[]).join('|'),t.ttype,(t.mis||[]).join('|')].map(q).join(','))].join('\n'),'text/csv')}
 async function backup(){dl('liquidity-edge-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({v:1,trades,images:await IMG.all()}),'application/json')}
-function dl(n,c,t){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:t}));a.download=n;a.click()}
+async function dl(n,c,t){try{const d=window.claude?await window.claude.use('downloads'):null;if(!d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:t}));a.download=n;a.click();return}await d.save({filename:n,data:c})}catch(e){if(!e||e.code!=='declined')alert('Could not save the file.')}}
 async function restore(f){if(!f||!confirm('Replace ALL current data with this backup?'))return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.trades))throw 0;await IMG.clear();for(const i of d.images||[])await IMG.put(i);trades=d.trades;save();go('dash')}catch{alert('Invalid backup file.')}}
 async function wipe(){if(prompt('Type DELETE to erase everything')=='DELETE'){await IMG.clear();trades=[];save();go('dash')}}
 
